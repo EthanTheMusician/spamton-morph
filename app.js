@@ -221,19 +221,26 @@ const undoStack = [], redoStack = [];
 //   shape ids ('rect', 'star', ...)  shape tools used on it   (Giant)
 //   'morphed'                        it came out of a morph   (Portrait)
 //   'frame'                          a rectangle was drawn around the whole edge (Portrait)
+//   'blank'                          it started from a Clear-ed, empty canvas (Face)
+// strokeCount: how many drawing actions since then (a stroke, a shape, a
+// fill-bucket click, a piece of text...) (Face)
 let drawnShapes = new Set();
+let strokeCount = 0;
 const FRAME_MARGIN = 40;   // how close to the canvas edges a "frame" rectangle must be
 function grab() {              // the picture + its shape list, for undo/redo
   const img = pctx.getImageData(0, 0, PW, PH);
   img.shapes = new Set(drawnShapes);
+  img.strokes = strokeCount;
   return img;
 }
 function restore(img) {
   pctx.putImageData(img, 0, 0);
   drawnShapes = new Set(img.shapes || []);
+  strokeCount = img.strokes || 0;
 }
 function snapshot() {          // call BEFORE changing the picture
   undoStack.push(grab());
+  strokeCount++;               // every change to the picture starts with a snapshot
   if (undoStack.length > MAX_UNDO) undoStack.shift();
   redoStack.length = 0;
   touched = true;
@@ -559,7 +566,7 @@ function starterPicture() {
 clearBtn.onclick = () => {
   commitText(); snapshot();
   pctx.fillStyle = '#ffffff'; pctx.fillRect(0, 0, PW, PH);
-  drawnShapes.clear();
+  drawnShapes = new Set(['blank']); strokeCount = 0;
   changed();
 };
 
@@ -636,6 +643,7 @@ function selectTarget(t, card) {
 //    MORPH 7x with no change       -> Sinister ('glitch')
 //    Morph a picture with all 12 shapes on it -> Giant ('neo')
 //    Frame a morphed picture with a rectangle, then morph -> Portrait
+//    Clear, draw exactly ONE thing, then morph -> Face
 // =====================================================================
 const UNLOCK_KEY = 'morphUnlocked';
 // TESTING SWITCH: true = every refresh wipes all unlocks (handy for testing
@@ -992,8 +1000,9 @@ goBtn.onclick = async () => {
   setMode('busy');
   const before = copyOf(paper);
   const facts = new Set(drawnShapes);   // what the picture had on it before this morph
+  const strokes = strokeCount;
   if (sourceDirty || !particles) { await solve(); particles = buildParticles(); }
-  const entry = { before, facts, particles, W, H, N, SCALE };
+  const entry = { before, facts, strokes, particles, W, H, N, SCALE };
   await animate(entry, true);
   // The finished morph becomes your new picture, so you can draw on it
   // and morph again, as many times as you like.
@@ -1008,10 +1017,14 @@ goBtn.onclick = async () => {
   const allShapes = SHAPE_IDS.every(id => facts.has(id));
   // Portrait secret: a morphed picture with a frame drawn around its edge.
   const framed = facts.has('morphed') && facts.has('frame');
+  // Face secret: a cleared canvas with exactly one thing drawn on it.
+  const single = facts.has('blank') && strokes === 1;
   drawnShapes = new Set(['morphed']);   // the new picture: fresh, and it came from a morph
+  strokeCount = 0;
   const fresh = [];
   if (allShapes && !isUnlocked('neo')) fresh.push('neo');
   if (framed && !isUnlocked('portrait')) fresh.push('portrait');
+  if (single && !isUnlocked('face')) fresh.push('face');
   if (fresh.length) unlockTargets(fresh);
 };
 
@@ -1025,6 +1038,7 @@ backBtn.onclick = async () => {
   // on top of the morph since then are undone too).
   pctx.drawImage(entry.before, 0, 0);
   drawnShapes = new Set(entry.facts);
+  strokeCount = entry.strokes;
   particles = entry.particles; sourceDirty = false;  // MORPH again reuses this match
   cleanMorph = false; noChangeStreak = 0;
   resetUndo();
