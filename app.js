@@ -988,13 +988,16 @@ function noChange() {
     };
     requestAnimationFrame(frame);
   }
-  // little "No change!" text near the corner of the canvas
+  // little "No change!" tag that pops up right on the MORPH button
   let tag = document.getElementById('noChange');
   if (!tag) {
     tag = document.createElement('div');
     tag.id = 'noChange'; tag.className = 'nochange'; tag.textContent = 'No change!';
-    stage.parentElement.appendChild(tag);
+    goBtn.parentElement.style.position = 'relative';
+    goBtn.parentElement.appendChild(tag);
   }
+  tag.style.left = (goBtn.offsetLeft + goBtn.offsetWidth / 2) + 'px';   // centered on MORPH
+  tag.style.top = (goBtn.offsetTop + goBtn.offsetHeight / 2) + 'px';
   tag.classList.remove('show'); void tag.offsetWidth; tag.classList.add('show');
   if (noChangeStreak === NO_CHANGE_UNLOCK && !isUnlocked('glitch')) {
     unlockTargets(['glitch']);
