@@ -226,17 +226,22 @@ const undoStack = [], redoStack = [];
 // fill-bucket click, a piece of text...) (Face)
 let drawnShapes = new Set();
 let strokeCount = 0;
+// morphChain: the targets this picture has been morphed through, in a row,
+// each one fed straight into the next (Laugh). Kept with undo too.
+let morphChain = [];
 const FRAME_MARGIN = 40;   // how close to the canvas edges a "frame" rectangle must be
 function grab() {              // the picture + its shape list, for undo/redo
   const img = pctx.getImageData(0, 0, PW, PH);
   img.shapes = new Set(drawnShapes);
   img.strokes = strokeCount;
+  img.chain = morphChain.slice();
   return img;
 }
 function restore(img) {
   pctx.putImageData(img, 0, 0);
   drawnShapes = new Set(img.shapes || []);
   strokeCount = img.strokes || 0;
+  morphChain = (img.chain || []).slice();
 }
 function snapshot() {          // call BEFORE changing the picture
   undoStack.push(grab());
@@ -623,7 +628,9 @@ document.getElementById('drawerClose').onclick = () => openDrawer(false);
 scrim.onclick = () => openDrawer(false);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') openDrawer(false); });
 
+let currentTargetId = null;
 function selectTarget(t, card) {
+  currentTargetId = t.id;
   cleanMorph = false; noChangeStreak = 0;
   const img = new Image();
   img.onload = () => {
@@ -644,6 +651,7 @@ function selectTarget(t, card) {
 //    Morph a picture with all 12 shapes on it -> Giant ('neo')
 //    Frame a morphed picture with a rectangle, then morph -> Portrait
 //    Clear, draw exactly ONE thing, then morph -> Face
+//    3 morphs in a row through 3 different targets -> Laugh
 // =====================================================================
 const UNLOCK_KEY = 'morphUnlocked';
 // TESTING SWITCH: true = every refresh wipes all unlocks (handy for testing
@@ -1001,8 +1009,9 @@ goBtn.onclick = async () => {
   const before = copyOf(paper);
   const facts = new Set(drawnShapes);   // what the picture had on it before this morph
   const strokes = strokeCount;
+  const chain = morphChain.slice();
   if (sourceDirty || !particles) { await solve(); particles = buildParticles(); }
-  const entry = { before, facts, strokes, particles, W, H, N, SCALE };
+  const entry = { before, facts, strokes, chain, particles, W, H, N, SCALE };
   await animate(entry, true);
   // The finished morph becomes your new picture, so you can draw on it
   // and morph again, as many times as you like.
@@ -1019,12 +1028,19 @@ goBtn.onclick = async () => {
   const framed = facts.has('morphed') && facts.has('frame');
   // Face secret: a cleared canvas with exactly one thing drawn on it.
   const single = facts.has('blank') && strokes === 1;
+  // Laugh secret: 3 morphs in a row, each into a different target, each one
+  // starting from the last one's result. (Clear or an upload breaks the chain;
+  // reusing a target in the chain starts counting again from after it.)
+  const prev = facts.has('morphed') ? chain : [];
+  const cut = prev.lastIndexOf(currentTargetId);
+  morphChain = [...prev.slice(cut + 1), currentTargetId];
   drawnShapes = new Set(['morphed']);   // the new picture: fresh, and it came from a morph
   strokeCount = 0;
   const fresh = [];
   if (allShapes && !isUnlocked('neo')) fresh.push('neo');
   if (framed && !isUnlocked('portrait')) fresh.push('portrait');
   if (single && !isUnlocked('face')) fresh.push('face');
+  if (morphChain.length >= 3 && !isUnlocked('laugh')) fresh.push('laugh');
   if (fresh.length) unlockTargets(fresh);
 };
 
@@ -1039,6 +1055,7 @@ backBtn.onclick = async () => {
   pctx.drawImage(entry.before, 0, 0);
   drawnShapes = new Set(entry.facts);
   strokeCount = entry.strokes;
+  morphChain = entry.chain.slice();
   particles = entry.particles; sourceDirty = false;  // MORPH again reuses this match
   cleanMorph = false; noChangeStreak = 0;
   resetUndo();
