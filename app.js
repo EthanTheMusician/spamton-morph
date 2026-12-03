@@ -229,7 +229,26 @@ let strokeCount = 0;
 // morphChain: the targets this picture has been morphed through, in a row,
 // each one fed straight into the next (Laugh). Kept with undo too.
 let morphChain = [];
-const FRAME_MARGIN = 40;   // how close to the canvas edges a "frame" rectangle must be
+const FRAME_MARGIN = 40;
+const TOP_HALF = 0.55;     // Angel: everything drawn must be above this share of the height
+
+// Angel secret check: is everything on this (white) picture in the top half?
+// Something must be drawn, and below the line it must be blank white.
+function onlyTopHalf() {
+  const d = pctx.getImageData(0, 0, PW, PH).data;
+  const line = Math.floor(PH * TOP_HALF);
+  let ink = false;
+  for (let y = 0; y < PH; y++) {
+    for (let x = 0; x < PW; x++) {
+      const i = (y * PW + x) * 4;
+      if (d[i] < 245 || d[i + 1] < 245 || d[i + 2] < 245) {   // not white = drawn on
+        if (y >= line) return false;
+        ink = true;
+      }
+    }
+  }
+  return ink;
+}   // how close to the canvas edges a "frame" rectangle must be
 function grab() {              // the picture + its shape list, for undo/redo
   const img = pctx.getImageData(0, 0, PW, PH);
   img.shapes = new Set(drawnShapes);
@@ -652,6 +671,7 @@ function selectTarget(t, card) {
 //    Frame a morphed picture with a rectangle, then morph -> Portrait
 //    Clear, draw exactly ONE thing, then morph -> Face
 //    3 morphs in a row through 3 different targets -> Laugh
+//    morph a drawing with everything in the top half -> Angel
 // =====================================================================
 const UNLOCK_KEY = 'morphUnlocked';
 // TESTING SWITCH: true = every refresh wipes all unlocks (handy for testing
@@ -1013,6 +1033,8 @@ goBtn.onclick = async () => {
   const facts = new Set(drawnShapes);   // what the picture had on it before this morph
   const strokes = strokeCount;
   const chain = morphChain.slice();
+  // Angel secret: a drawing (not a morph result) with everything in the top half.
+  const topOnly = !facts.has('morphed') && onlyTopHalf();
   if (sourceDirty || !particles) { await solve(); particles = buildParticles(); }
   const entry = { before, facts, strokes, chain, particles, W, H, N, SCALE };
   await animate(entry, true);
@@ -1044,6 +1066,7 @@ goBtn.onclick = async () => {
   if (framed && !isUnlocked('portrait')) fresh.push('portrait');
   if (single && !isUnlocked('face')) fresh.push('face');
   if (morphChain.length >= 3 && !isUnlocked('laugh')) fresh.push('laugh');
+  if (topOnly && !isUnlocked('hat')) fresh.push('hat');
   if (fresh.length) unlockTargets(fresh);
 };
 
