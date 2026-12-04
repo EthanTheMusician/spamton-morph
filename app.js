@@ -55,6 +55,9 @@ let cleanMorph = false;      // picture untouched since the last morph?
 let noChangeStreak = 0;
 let shiverUntil = 0;
 
+// The floating selection from the select tools (see SELECTION below), or null.
+let sel = null;
+
 // Every morph is remembered, so BACK can undo them one at a time.
 const morphHistory = [];
 
@@ -70,7 +73,15 @@ function setMode(m) {
   updateUndoButtons();
 }
 
-function showPaper() { sctx.drawImage(paper, 0, 0); }
+function showPaper() {
+  if (!sel) { sctx.drawImage(paper, 0, 0); updateSelButtons(); return; }
+  // While something is selected: the picture with a hole where the selection
+  // came from, then the selected pixels where they are now, then the box.
+  sctx.drawImage(sel.base, 0, 0);
+  drawSelPixels(sctx);
+  drawSelBox(sctx);
+  updateSelButtons();
+}
 
 // =====================================================================
 //  PAINT TOOLS
@@ -78,6 +89,10 @@ function showPaper() { sctx.drawImage(paper, 0, 0); }
 
 // Little line-drawing icons (24x24 SVG paths).
 const ICONS = {
+  lasso:    '<path d="M7 17c-4-2-4-8 1-10s11-1 12 3-4 7-9 6" stroke-dasharray="3 2.6"/><path d="M7 17l-1 4"/>',
+  selrect:  '<rect x="4" y="5" width="16" height="14" stroke-dasharray="3 2.6"/>',
+  selcircle:'<circle cx="12" cy="12" r="8" stroke-dasharray="3 2.6"/>',
+  trash:    '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
   pencil:   '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>',
   brush:    '<path d="M20 4c-4 2-8 6-10 10l2 2c4-2 8-6 10-10z"/><path d="M9 15c-3 0-4 2-4 5 2 0 5-1 5-4z"/>',
   spray:    '<rect x="5" y="10" width="8" height="11" rx="1"/><path d="M7 10V7h4v3"/><path d="M16 6h.01M19 4h.01M19 8h.01M17 10h.01M21 6h.01" stroke-width="2.6"/>',
@@ -110,7 +125,9 @@ const ICONS = {
 const svg = p => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
   stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${p}</svg>`;
 
-const TOOLS = [['pencil', 'Pencil'], ['brush', 'Brush'], ['spray', 'Airbrush'], ['eraser', 'Eraser'],
+const SELECTS = [['lasso', 'Select (free-form)'], ['selrect', 'Select (rectangle)'], ['selcircle', 'Select (circle)']];
+const isSelect = id => id === 'lasso' || id === 'selrect' || id === 'selcircle';
+const TOOLS = [...SELECTS, ['pencil', 'Pencil'], ['brush', 'Brush'], ['spray', 'Airbrush'], ['eraser', 'Eraser'],
                ['fill', 'Fill bucket'], ['picker', 'Color picker'], ['text', 'Text']];
 const SHAPES = [['line', 'Line'], ['rect', 'Rectangle'], ['roundrect', 'Rounded rectangle'],
                 ['ellipse', 'Oval'], ['triangle', 'Triangle'], ['righttri', 'Right triangle'],
@@ -159,6 +176,7 @@ iconButton('flipH', 'Flip left-right', actions, () => transformPaper('flipH'));
 iconButton('flipV', 'Flip upside down', actions, () => transformPaper('flipV'));
 iconButton('rotate', 'Rotate 180°', actions, () => transformPaper('rotate'));
 iconButton('invert', 'Invert colors', actions, () => transformPaper('invert'));
+const eraseSelBtn = iconButton('trash', 'Erase selection (Delete)', actions, () => eraseSel());
 
 // ---------- Size ----------
 // One slider controls every tool; each tool scales it its own way.
@@ -229,7 +247,7 @@ let strokeCount = 0;
 // morphChain: the targets this picture has been morphed through, in a row,
 // each one fed straight into the next (Laugh). Kept with undo too.
 let morphChain = [];
-const FRAME_MARGIN = 40;
+const FRAME_MARGIN = 40;   // how close to the canvas edges a "frame" rectangle must be
 const TOP_HALF = 0.55;     // Angel: everything drawn must be above this share of the height
 
 // Angel secret check: is everything on this (white) picture in the top half?
@@ -248,7 +266,7 @@ function onlyTopHalf() {
     }
   }
   return ink;
-}   // how close to the canvas edges a "frame" rectangle must be
+}
 function grab() {              // the picture + its shape list, for undo/redo
   const img = pctx.getImageData(0, 0, PW, PH);
   img.shapes = new Set(drawnShapes);
@@ -279,6 +297,7 @@ function undo() {
   changed();
 }
 function redo() {
+  commitSel();
   if (mode !== 'draw' || !redoStack.length) return;
   undoStack.push(grab());
   restore(redoStack.pop());
@@ -292,6 +311,10 @@ function updateUndoButtons() {
 document.addEventListener('keydown', e => {
   if (e.target === textBox) return;
   const k = e.key.toLowerCase();
+  if (sel && !(e.target.closest && e.target.closest('input, textarea, select'))) {
+    if (k === 'delete' || k === 'backspace') { e.preventDefault(); eraseSel(); return; }
+    if (k === 'escape' || k === 'enter') { commitSel(); return; }
+  }
   if ((e.ctrlKey || e.metaKey) && k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
   else if ((e.ctrlKey || e.metaKey) && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); redo(); }
 });
@@ -304,6 +327,7 @@ function copyOf(canvas) {
   return c;
 }
 function transformPaper(kind) {
+  if (sel) { transformSel(kind); return; }
   commitText();
   if (mode !== 'draw') return;
   snapshot();
@@ -489,6 +513,7 @@ function openText(p, color) {
   setTimeout(() => textBox.focus(), 0);
 }
 function commitText() {
+  commitSel();
   if (!textState) return;
   const { p, color, px } = textState;
   textState = null;
@@ -530,6 +555,7 @@ stage.addEventListener('pointerdown', e => {
     updateColorUI(); setTool(prevTool); return;
   }
   if (tool === 'fill') { snapshot(); floodFill(p, main); changed(); return; }
+  if (isSelect(tool)) { selDown(p, e); return; }
 
   snapshot();
   stage.setPointerCapture(e.pointerId);
@@ -540,8 +566,9 @@ stage.addEventListener('pointerdown', e => {
   } else if (!isShape(tool)) { freehand(p, p, main); showPaper(); }
 });
 stage.addEventListener('pointermove', e => {
-  if (!drag) return;
+  if (!drag) { if (sel) stage.style.cursor = selCursor(canvasPoint(e)); return; }
   const p = canvasPoint(e);
+  if (drag.sel) { selMove(p, e.shiftKey); drag.last = p; return; }
   if (isShape(tool)) { showPaper(); drawShape(sctx, drag.start, p, e.shiftKey, drag.main, drag.other); }
   else if (tool !== 'spray') { freehand(drag.last, p, drag.main); showPaper(); }
   drag.last = p;
@@ -560,6 +587,7 @@ function isFrame(a, b, shift) {
 
 function endDrag(e) {
   if (!drag) return;
+  if (drag.sel) { selUp(canvasPoint(e), e.shiftKey); return; }
   if (isShape(tool)) {
     const end = canvasPoint(e);
     drawShape(pctx, drag.start, end, e.shiftKey, drag.main, drag.other);
@@ -572,6 +600,236 @@ function endDrag(e) {
 }
 stage.addEventListener('pointerup', endDrag);
 stage.addEventListener('pointercancel', endDrag);
+
+// =====================================================================
+//  SELECTION (free-form, rectangle, circle)
+//  Drag to select. The selected pixels lift off the picture and float:
+//    drag inside the box  = move it
+//    drag a square handle = change its size (hold Shift to keep its shape)
+//    drag the round handle on top = rotate it (hold Shift for 15° steps)
+//    Delete / trash button = erase it (the hole is filled with color 2)
+//    flip / rotate 180 / invert buttons = only change the selection
+//  Click outside it (or pick another tool, press Enter/Esc, morph...) to
+//  drop it back onto the picture. Nothing counts as a change (for undo or
+//  the secrets) unless you actually moved, resized, rotated or erased it.
+// =====================================================================
+const HANDLE = 5;          // half the size of a square handle (picture pixels)
+const ROT_GAP = 26;        // how far above the box the rotate handle sits
+
+function updateSelButtons() {
+  eraseSelBtn.disabled = !sel || mode !== 'draw';
+}
+function drawSelPixels(ctx) {
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;          // keep pixels crisp, like Paint
+  ctx.translate(sel.cx, sel.cy);
+  ctx.rotate(sel.angle);
+  ctx.scale(sel.fx, sel.fy);
+  ctx.drawImage(sel.pix, -sel.w / 2, -sel.h / 2, sel.w, sel.h);
+  ctx.restore();
+}
+// How big one screen pixel is in picture pixels (so handles stay grabbable).
+const screenScale = () => PW / stage.getBoundingClientRect().width;
+function drawSelBox(ctx) {
+  const k = screenScale(), hw = sel.w / 2, hh = sel.h / 2;
+  ctx.save();
+  ctx.translate(sel.cx, sel.cy);
+  ctx.rotate(sel.angle);
+  ctx.lineWidth = 1.5 * k;
+  // dashed box: black dashes over white, visible on any picture
+  ctx.strokeStyle = '#ffffff'; ctx.setLineDash([]);
+  ctx.strokeRect(-hw, -hh, sel.w, sel.h);
+  ctx.strokeStyle = '#000000'; ctx.setLineDash([5 * k, 4 * k]);
+  ctx.strokeRect(-hw, -hh, sel.w, sel.h);
+  ctx.setLineDash([]);
+  // stick + round rotate handle
+  ctx.beginPath(); ctx.moveTo(0, -hh); ctx.lineTo(0, -hh - ROT_GAP * k); ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(0, -hh - ROT_GAP * k, HANDLE * 1.3 * k, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // square size handles (corners + middles of sides)
+  const s = HANDLE * k;
+  for (const [hx, hy] of HANDLES) {
+    ctx.fillRect(hx * hw - s, hy * hh - s, s * 2, s * 2);
+    ctx.strokeRect(hx * hw - s, hy * hh - s, s * 2, s * 2);
+  }
+  ctx.restore();
+}
+const HANDLES = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+
+// A point in the selection's own (unrotated) frame, relative to its center.
+function toLocal(p, s = sel) {
+  const dx = p.x - s.cx, dy = p.y - s.cy, c = Math.cos(-s.angle), n = Math.sin(-s.angle);
+  return { x: dx * c - dy * n, y: dx * n + dy * c };
+}
+// What is under the pointer: 'rotate', a handle [hx, hy], 'move', or null.
+function selHit(p) {
+  const k = screenScale(), r = (HANDLE + 4) * k, L = toLocal(p), hw = sel.w / 2, hh = sel.h / 2;
+  if (Math.hypot(L.x, L.y + hh + ROT_GAP * k) <= r * 1.2) return 'rotate';
+  for (const h of HANDLES) if (Math.abs(L.x - h[0] * hw) <= r && Math.abs(L.y - h[1] * hh) <= r) return h;
+  if (Math.abs(L.x) <= hw && Math.abs(L.y) <= hh) return 'move';
+  return null;
+}
+function selCursor(p) {
+  if (!isSelect(tool)) return 'crosshair';
+  const h = selHit(p);
+  if (!h) return 'crosshair';
+  if (h === 'move') return 'move';
+  if (h === 'rotate') return 'grab';
+  // pick a resize arrow that matches the handle's direction on screen
+  const a = (Math.atan2(h[1], h[0]) + sel.angle) * 180 / Math.PI;
+  const d = ((Math.round(a / 45) % 4) + 4) % 4;
+  return ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][d];
+}
+
+function selDown(p, e) {
+  if (sel) {
+    const hit = selHit(p);
+    if (hit) {
+      stage.setPointerCapture(e.pointerId);
+      drag = { sel: hit, start: p, last: p, orig: { ...sel } };
+      return;
+    }
+    commitSel();                       // clicked outside: drop it, start a new one
+  }
+  stage.setPointerCapture(e.pointerId);
+  drag = { sel: 'new', start: p, last: p, pts: [p] };
+}
+
+// The outline being dragged out for a new selection.
+function selPath(ctx, d, end, shift) {
+  ctx.beginPath();
+  if (tool === 'lasso') {
+    d.pts.forEach((q, i) => ctx[i ? 'lineTo' : 'moveTo'](q.x, q.y));
+    ctx.closePath();
+    return;
+  }
+  let w = Math.abs(end.x - d.start.x), h = Math.abs(end.y - d.start.y);
+  if (shift) w = h = Math.max(w, h);
+  const x = end.x < d.start.x ? d.start.x - w : d.start.x, y = end.y < d.start.y ? d.start.y - h : d.start.y;
+  if (tool === 'selrect') ctx.rect(x, y, w, h);
+  else ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+}
+
+function selMove(p, shift) {
+  const d = drag;
+  if (d.sel === 'new') {
+    if (tool === 'lasso') d.pts.push(p);
+    showPaper();
+    const k = screenScale();
+    sctx.save();
+    sctx.lineWidth = 1.5 * k;
+    selPath(sctx, d, p, shift);
+    sctx.strokeStyle = '#ffffff'; sctx.stroke();
+    sctx.setLineDash([5 * k, 4 * k]); sctx.strokeStyle = '#000000'; sctx.stroke();
+    sctx.restore();
+    return;
+  }
+  const o = d.orig;
+  if (d.sel === 'move') {
+    sel.cx = o.cx + p.x - d.start.x;
+    sel.cy = o.cy + p.y - d.start.y;
+  } else if (d.sel === 'rotate') {
+    let a = o.angle + Math.atan2(p.y - o.cy, p.x - o.cx) - Math.atan2(d.start.y - o.cy, d.start.x - o.cx);
+    if (shift) a = Math.round(a / (Math.PI / 12)) * (Math.PI / 12);
+    sel.angle = a;
+  } else {
+    // Resize: the handle follows the pointer, the opposite side stays put.
+    const [hx, hy] = d.sel, L = toLocal(p, o);
+    const ox = -hx * o.w / 2, oy = -hy * o.h / 2;        // the side that stays put
+    let w = hx ? Math.max(2, (L.x - ox) * hx) : o.w;
+    let h = hy ? Math.max(2, (L.y - oy) * hy) : o.h;
+    if (shift && hx && hy) {                           // corner + Shift: keep the shape
+      const k = Math.max(w / o.w, h / o.h);
+      w = o.w * k; h = o.h * k;
+    }
+    const lx = hx ? ox + hx * w / 2 : 0, ly = hy ? oy + hy * h / 2 : 0;   // new center, local
+    const c = Math.cos(o.angle), n = Math.sin(o.angle);
+    sel.cx = o.cx + lx * c - ly * n;
+    sel.cy = o.cy + lx * n + ly * c;
+    sel.w = w; sel.h = h;
+  }
+  sel.dirty = true;
+  showPaper();
+}
+
+function selUp(p, shift) {
+  const d = drag;
+  drag = null;
+  if (d.sel === 'new') liftSel(d, p, shift);
+  showPaper();
+}
+
+// Cut the selected pixels out of the picture into a floating piece.
+function liftSel(d, end, shift) {
+  const mask = document.createElement('canvas');
+  mask.width = PW; mask.height = PH;
+  const mctx = mask.getContext('2d', { willReadFrequently: true });
+  selPath(mctx, d, end, shift);
+  mctx.fill();
+  const m = mctx.getImageData(0, 0, PW, PH).data;
+  // the smallest box around what was selected
+  let x0 = PW, y0 = PH, x1 = -1, y1 = -1;
+  for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+    if (m[(y * PW + x) * 4 + 3] >= 128) {
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+  }
+  if (x1 - x0 < 1 || y1 - y0 < 1) return;            // just a click: nothing selected
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  const src = pctx.getImageData(x0, y0, w, h);
+  const base = copyOf(paper), bctx = base.getContext('2d');
+  const hole = bctx.getImageData(x0, y0, w, h);
+  const r2 = parseInt(color2.slice(1, 3), 16), g2 = parseInt(color2.slice(3, 5), 16), b2 = parseInt(color2.slice(5, 7), 16);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    if (m[((y + y0) * PW + x + x0) * 4 + 3] >= 128) {
+      hole.data[i] = r2; hole.data[i + 1] = g2; hole.data[i + 2] = b2; hole.data[i + 3] = 255;
+    } else src.data[i + 3] = 0;                       // outside the shape: see-through
+  }
+  bctx.putImageData(hole, x0, y0);
+  const pix = document.createElement('canvas');
+  pix.width = w; pix.height = h;
+  pix.getContext('2d').putImageData(src, 0, 0);
+  sel = { pix, base, cx: x0 + w / 2, cy: y0 + h / 2, w, h, angle: 0, fx: 1, fy: 1, dirty: false };
+}
+
+// Drop the selection back onto the picture.
+function commitSel() {
+  if (!sel) return;
+  const s = sel;
+  if (s.dirty) {
+    snapshot();
+    pctx.drawImage(s.base, 0, 0);
+    drawSelPixels(pctx);
+  }
+  sel = null;
+  if (s.dirty) changed(); else showPaper();
+  if (!drag) stage.style.cursor = 'crosshair';
+}
+function eraseSel() {
+  if (!sel || mode !== 'draw') return;
+  snapshot();
+  pctx.drawImage(sel.base, 0, 0);
+  sel = null;
+  changed();
+}
+function transformSel(kind) {
+  if (mode !== 'draw') return;
+  if (kind === 'flipH') sel.fx *= -1;
+  if (kind === 'flipV') sel.fy *= -1;
+  if (kind === 'rotate') sel.angle += Math.PI;
+  if (kind === 'invert') {
+    const c = sel.pix.getContext('2d'), img = c.getImageData(0, 0, sel.pix.width, sel.pix.height), d = img.data;
+    for (let i = 0; i < d.length; i += 4) { d[i] = 255 - d[i]; d[i + 1] = 255 - d[i + 1]; d[i + 2] = 255 - d[i + 2]; }
+    const copy = document.createElement('canvas');   // fresh canvas so BACK-ups of the old one are untouched
+    copy.width = sel.pix.width; copy.height = sel.pix.height;
+    copy.getContext('2d').putImageData(img, 0, 0);
+    sel.pix = copy;
+  }
+  sel.dirty = true;
+  showPaper();
+}
 
 // ---------- Starter picture, clear, upload ----------
 function starterPicture() {
