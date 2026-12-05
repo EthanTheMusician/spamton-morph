@@ -240,6 +240,7 @@ const undoStack = [], redoStack = [];
 //   'morphed'                        it came out of a morph   (Portrait)
 //   'frame'                          a rectangle was drawn around the whole edge (Portrait)
 //   'blank'                          it started from a Clear-ed, empty canvas (Face)
+//   'enlarged'                       most of it was selected and made bigger (Close-Up)
 // strokeCount: how many drawing actions since then (a stroke, a shape, a
 // fill-bucket click, a piece of text...) (Face)
 let drawnShapes = new Set();
@@ -613,6 +614,8 @@ stage.addEventListener('pointercancel', endDrag);
 //  drop it back onto the picture. Nothing counts as a change (for undo or
 //  the secrets) unless you actually moved, resized, rotated or erased it.
 // =====================================================================
+const ZOOM_MIN_PART = 0.5;     // Close-Up: the selection must cover at least half the picture...
+const ZOOM_MIN_GROWTH = 1.1;   // ...and be made at least 10% bigger
 const HANDLE = 5;          // half the size of a square handle (picture pixels)
 const ROT_GAP = 26;        // how far above the box the rotate handle sits
 
@@ -791,7 +794,7 @@ function liftSel(d, end, shift) {
   const pix = document.createElement('canvas');
   pix.width = w; pix.height = h;
   pix.getContext('2d').putImageData(src, 0, 0);
-  sel = { pix, base, cx: x0 + w / 2, cy: y0 + h / 2, w, h, angle: 0, fx: 1, fy: 1, dirty: false };
+  sel = { pix, base, cx: x0 + w / 2, cy: y0 + h / 2, w, h, ow: w, oh: h, angle: 0, fx: 1, fy: 1, dirty: false };
 }
 
 // Drop the selection back onto the picture.
@@ -802,6 +805,8 @@ function commitSel() {
     snapshot();
     pctx.drawImage(s.base, 0, 0);
     drawSelPixels(pctx);
+    // Close-Up secret: most of the picture was selected and made bigger.
+    if (s.ow * s.oh >= PW * PH * ZOOM_MIN_PART && s.w * s.h >= s.ow * s.oh * ZOOM_MIN_GROWTH) drawnShapes.add('enlarged');
   }
   sel = null;
   if (s.dirty) changed(); else showPaper();
@@ -982,6 +987,7 @@ function selectTarget(t, card) {
 //    3 morphs in a row through 3 different targets -> Laugh
 //    morph a drawing with everything in the top half -> Angel
 //    morph the starting text turned upside down -> Dance (Pipis brings the text back)
+//    select most of a morphed picture, make it bigger, morph again -> Close-Up
 // =====================================================================
 const UNLOCK_KEY = 'morphUnlocked';
 // TESTING SWITCH: true = every refresh wipes all unlocks (handy for testing
@@ -1347,6 +1353,8 @@ goBtn.onclick = async () => {
   const topOnly = !facts.has('morphed') && onlyTopHalf();
   // Dance secret: the starting text, turned upside down.
   const upsideDown = isUpsideDownStarter();
+  // Close-Up secret: a morphed picture, made bigger, morphed again.
+  const closeUp = facts.has('morphed') && facts.has('enlarged');
   if (sourceDirty || !particles) { await solve(); particles = buildParticles(); }
   const entry = { before, facts, strokes, chain, particles, W, H, N, SCALE };
   await animate(entry, true);
@@ -1380,6 +1388,7 @@ goBtn.onclick = async () => {
   if (morphChain.length >= 3 && !isUnlocked('laugh')) fresh.push('laugh');
   if (topOnly && !isUnlocked('hat')) fresh.push('hat');
   if (upsideDown && !isUnlocked('dance')) fresh.push('dance');
+  if (closeUp && !isUnlocked('closeup')) fresh.push('closeup');
   if (fresh.length) unlockTargets(fresh);
 };
 
