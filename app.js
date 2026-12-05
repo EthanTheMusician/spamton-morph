@@ -845,10 +845,12 @@ function starterPicture(ctx = pctx) {
   if (ctx === pctx) sourceDirty = true;
 }
 
-// Pipis in the message box: click it to bring the starting text back.
+// Pipis (next to the tools): each click has a small chance to bring the
+// starting text back. It doesn't react otherwise, so it stays a secret.
+const PIPIS_CHANCE = 0.1;
 document.getElementById('pipis').onclick = () => {
   commitText();
-  if (mode !== 'draw') return;
+  if (mode !== 'draw' || Math.random() >= PIPIS_CHANCE) return;
   snapshot();
   starterPicture();
   drawnShapes = new Set(); strokeCount = 0;   // a fresh start, like Clear

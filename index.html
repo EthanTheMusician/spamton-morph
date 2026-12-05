@@ -62,11 +62,11 @@
   /* Pipis: in the empty space at the end of the tools row, brings the starting text back */
   .pipis {
     margin-left: auto; padding: 0; border: 0; background: none;
-    width: 66px; height: 72px; cursor: pointer; transition: transform .15s, opacity 1s, visibility 1s;
+    width: 66px; height: 72px; cursor: default; transition: opacity 1s, visibility 1s;
     opacity: 0; visibility: hidden;   /* shows up with the title after the first morph */
   }
   .pipis.on { opacity: 1; visibility: visible; }
-  .pipis:hover, .pipis:focus-visible { background: none; border: 0; transform: scale(1.1) rotate(-5deg); }
+  #pipis:hover, #pipis:active, #pipis:focus { background: none; border: 0; transform: none; outline: none; }
   .pipis img { display: block; width: 100%; height: 100%; object-fit: contain; }
   .key-icon {
     position: fixed; top: 10px; right: 10px; z-index: 22; width: 48px; height: 24px;  /* under the Targets drawer (25/30) */
@@ -349,7 +349,7 @@
       </div>
       <div class="group" id="actions"></div>
       <!-- Pipis (with its arrow + label): click to bring the starting text back -->
-      <button id="pipis" class="pipis" title="Bring back the starting text" aria-label="Bring back the starting text"><img src="assets/pipis.png?v=2" alt=""></button>
+      <button id="pipis" class="pipis" aria-label="Pipis"><img src="assets/pipis.png?v=2" alt=""></button>
     </div>
 
     <div class="row">
@@ -413,8 +413,8 @@
 
 <div class="blackout" id="blackout"></div>
 
-<script src="targets.js?v=25"></script>
-<script src="app.js?v=25"></script>
-<script src="secret.js?v=25"></script>
+<script src="targets.js?v=26"></script>
+<script src="app.js?v=26"></script>
+<script src="secret.js?v=26"></script>
 </body>
 </html>
