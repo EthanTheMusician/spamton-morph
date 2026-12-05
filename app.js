@@ -1501,6 +1501,7 @@ function reveal() {
     '<span class="w">SPAMTON</span> <span class="p">PICTURE</span> <span class="y">MORPH</span>';
   document.getElementById('reveal').classList.add('show');
   drawerTab.hidden = false;   // the target picker appears now too
+  document.getElementById('pipis').classList.add('on');   // and Pipis
   window.scrollTo({ top: 0, behavior: 'smooth' });
 
   // Type the message out one letter at a time, like an in-game text box.
