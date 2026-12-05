@@ -832,17 +832,66 @@ function transformSel(kind) {
 }
 
 // ---------- Starter picture, clear, upload ----------
-function starterPicture() {
-  pctx.save();
-  pctx.fillStyle = '#ffffff'; pctx.fillRect(0, 0, PW, PH);
-  pctx.fillStyle = '#000000';
-  pctx.font = '40px "Press Start 2P", monospace';
-  pctx.textAlign = 'center'; pctx.textBaseline = 'middle';
+function starterPicture(ctx = pctx) {
+  ctx.save();
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, PW, PH);
+  ctx.fillStyle = '#000000';
+  ctx.font = '40px "Press Start 2P", monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ['draw', 'something,', 'then click', 'morph.'].forEach((line, i) => {
-    pctx.fillText(line, PW / 2, PH / 2 + (i - 1.5) * 64);
+    ctx.fillText(line, PW / 2, PH / 2 + (i - 1.5) * 64);
   });
-  pctx.restore();
-  sourceDirty = true;
+  ctx.restore();
+  if (ctx === pctx) sourceDirty = true;
+}
+
+// Pipis in the message box: click it to bring the starting text back.
+document.getElementById('pipis').onclick = () => {
+  commitText();
+  if (mode !== 'draw') return;
+  snapshot();
+  starterPicture();
+  drawnShapes = new Set(); strokeCount = 0;   // a fresh start, like Clear
+  changed();
+};
+
+// Dance secret check: is the picture the starting text turned upside down?
+// (Rotate 180, or select it all and spin it around. It may sit a little
+// off-center, but nothing else may be drawn on it.)
+const DANCE_MISMATCH = 0.2;   // how much may differ (0.2 = 20% of the letters' pixels)
+function darkBox(d) {          // the dark pixels and the box around them
+  const dark = new Uint8Array(PW * PH);
+  let x0 = PW, y0 = PH, x1 = -1, y1 = -1;
+  for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
+    const i = (y * PW + x) * 4;
+    if (d[i] + d[i + 1] + d[i + 2] < 384) {
+      dark[y * PW + x] = 1;
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+  }
+  return { dark, x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1, any: x1 >= 0 };
+}
+function isUpsideDownStarter() {
+  const ref = document.createElement('canvas');
+  ref.width = PW; ref.height = PH;
+  const rctx = ref.getContext('2d', { willReadFrequently: true });
+  rctx.translate(PW, PH); rctx.rotate(Math.PI);
+  starterPicture(rctx);
+  const a = darkBox(rctx.getImageData(0, 0, PW, PH).data);
+  const b = darkBox(pctx.getImageData(0, 0, PW, PH).data);
+  if (!a.any || !b.any) return false;
+  if (Math.abs(a.w - b.w) > 3 || Math.abs(a.h - b.h) > 3) return false;
+  // line the two boxes up and count the pixels that don't match
+  let wrong = 0, ink = 0;
+  const w = Math.max(a.w, b.w), h = Math.max(a.h, b.h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const pa = a.x0 + x < PW && a.y0 + y < PH ? a.dark[(a.y0 + y) * PW + a.x0 + x] : 0;
+    const pb = b.x0 + x < PW && b.y0 + y < PH ? b.dark[(b.y0 + y) * PW + b.x0 + x] : 0;
+    ink += pa;
+    if (pa !== pb) wrong++;
+  }
+  return wrong <= ink * DANCE_MISMATCH;
 }
 
 clearBtn.onclick = () => {
@@ -930,6 +979,7 @@ function selectTarget(t, card) {
 //    Clear, draw exactly ONE thing, then morph -> Face
 //    3 morphs in a row through 3 different targets -> Laugh
 //    morph a drawing with everything in the top half -> Angel
+//    morph the starting text turned upside down -> Dance (Pipis brings the text back)
 // =====================================================================
 const UNLOCK_KEY = 'morphUnlocked';
 // TESTING SWITCH: true = every refresh wipes all unlocks (handy for testing
@@ -1293,6 +1343,8 @@ goBtn.onclick = async () => {
   const chain = morphChain.slice();
   // Angel secret: a drawing (not a morph result) with everything in the top half.
   const topOnly = !facts.has('morphed') && onlyTopHalf();
+  // Dance secret: the starting text, turned upside down.
+  const upsideDown = isUpsideDownStarter();
   if (sourceDirty || !particles) { await solve(); particles = buildParticles(); }
   const entry = { before, facts, strokes, chain, particles, W, H, N, SCALE };
   await animate(entry, true);
@@ -1325,6 +1377,7 @@ goBtn.onclick = async () => {
   if (single && !isUnlocked('face')) fresh.push('face');
   if (morphChain.length >= 3 && !isUnlocked('laugh')) fresh.push('laugh');
   if (topOnly && !isUnlocked('hat')) fresh.push('hat');
+  if (upsideDown && !isUnlocked('dance')) fresh.push('dance');
   if (fresh.length) unlockTargets(fresh);
 };
 
