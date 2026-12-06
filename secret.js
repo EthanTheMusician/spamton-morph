@@ -32,7 +32,7 @@
     return c.toDataURL();
   }
 
-  let hasKey = false;
+  let hasKey = false, shellClicked = false;
   // (Older versions saved the key. It isn't saved anymore, so clear that out.)
   try { localStorage.removeItem(KEY_SAVE); } catch (e) {}
   function showKey() {
@@ -48,7 +48,12 @@
   ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll']
     .forEach(ev => window.addEventListener(ev, () => { lastActivity = performance.now(); }, { passive: true, capture: true }));
 
-  setInterval(() => {
+  const timer = setInterval(() => {
+    // Shell got unlocked some other way (a loaded progress code): the secret is done.
+    if (isUnlocked('shell') && !shellClicked) {
+      clearInterval(timer); shell.remove(); keygen.remove(); document.querySelector('.key-icon')?.remove();
+      return;
+    }
     const revealed = $('reveal').classList.contains('show');
     if (revealed && !shell.classList.contains('on')) { shell.classList.add('on'); placeShell(); }
     if (!revealed || hasKey || keygen.classList.contains('ready')) return;
@@ -113,7 +118,7 @@
       shell.classList.remove('nope'); void shell.offsetWidth; shell.classList.add('nope');
       return;
     }
-    hasKey = false;
+    hasKey = false; shellClicked = true;
     document.querySelector('.key-icon')?.remove();
     unlockTargets(['puppet', 'shell']);   // in app.js
     setTimeout(() => { shell.remove(); keygen.remove(); }, 1500);   // the secret is done

@@ -240,7 +240,7 @@ const undoStack = [], redoStack = [];
 //   'morphed'                        it came out of a morph   (Portrait)
 //   'frame'                          a rectangle was drawn around the whole edge (Portrait)
 //   'blank'                          it started from a Clear-ed, empty canvas (Face)
-//   'enlarged'                       most of it was selected and made bigger (Close-Up)
+//   'enlarged'                       most of it was selected and made bigger (Big Head)
 // strokeCount: how many drawing actions since then (a stroke, a shape, a
 // fill-bucket click, a piece of text...) (Face)
 let drawnShapes = new Set();
@@ -614,7 +614,7 @@ stage.addEventListener('pointercancel', endDrag);
 //  drop it back onto the picture. Nothing counts as a change (for undo or
 //  the secrets) unless you actually moved, resized, rotated or erased it.
 // =====================================================================
-const ZOOM_MIN_PART = 0.5;     // Close-Up: the selection must cover at least half the picture...
+const ZOOM_MIN_PART = 0.5;     // Big Head: the selection must cover at least half the picture...
 const ZOOM_MIN_GROWTH = 1.1;   // ...and be made at least 10% bigger
 const HANDLE = 5;          // half the size of a square handle (picture pixels)
 const ROT_GAP = 26;        // how far above the box the rotate handle sits
@@ -805,7 +805,7 @@ function commitSel() {
     snapshot();
     pctx.drawImage(s.base, 0, 0);
     drawSelPixels(pctx);
-    // Close-Up secret: most of the picture was selected and made bigger.
+    // Big Head secret: most of the picture was selected and made bigger.
     if (s.ow * s.oh >= PW * PH * ZOOM_MIN_PART && s.w * s.h >= s.ow * s.oh * ZOOM_MIN_GROWTH) drawnShapes.add('enlarged');
   }
   sel = null;
@@ -987,7 +987,7 @@ function selectTarget(t, card) {
 //    3 morphs in a row through 3 different targets -> Laugh
 //    morph a drawing with everything in the top half -> Angel
 //    morph the starting text turned upside down -> Dance (Pipis brings the text back)
-//    select most of a morphed picture, make it bigger, morph again -> Close-Up
+//    select most of a morphed picture, make it bigger, morph again -> Big Head
 //    with every other target unlocked, click the Upload box -> Upload
 // =====================================================================
 const UNLOCK_KEY = 'morphUnlocked';
@@ -1016,9 +1016,11 @@ function refreshLocks() {
   targetGrid.querySelectorAll('.target.custom').forEach(c => { c.hidden = !isUnlocked('upload'); });
 }
 function unlockTargets(ids) {
+  ids = ids.filter(id => !isUnlocked(id));   // already have it (even from a loaded code): nothing happens
+  if (!ids.length) return;
   ids.forEach(id => unlocked.add(id));
   try { localStorage.setItem(UNLOCK_KEY, JSON.stringify([...unlocked])); } catch (err) {}
-  showUnlocked(ids, 'NEW TARGETS UNLOCKED');
+  showUnlocked(ids, ids.length === 1 ? 'NEW TARGET UNLOCKED' : 'NEW TARGETS UNLOCKED');
   setTimeout(refreshLocks, 1200);
 }
 // Fade to black and show each unlocked picture in a box with its name under it.
@@ -1362,7 +1364,7 @@ goBtn.onclick = async () => {
   const topOnly = !facts.has('morphed') && onlyTopHalf();
   // Dance secret: the starting text, turned upside down.
   const upsideDown = isUpsideDownStarter();
-  // Close-Up secret: a morphed picture, made bigger, morphed again.
+  // Big Head secret: a morphed picture, made bigger, morphed again.
   const closeUp = facts.has('morphed') && facts.has('enlarged');
   if (sourceDirty || !particles) { await solve(); particles = buildParticles(); }
   const entry = { before, facts, strokes, chain, particles, W, H, N, SCALE };
