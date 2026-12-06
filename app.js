@@ -977,8 +977,8 @@ function selectTarget(t, card) {
 // =====================================================================
 //  UNLOCKS
 //  Only Default is open at the start. Every other card (and the Upload
-//  card, id 'upload') shows as a "TO BE UNLOCKED" box until a secret
-//  opens it. Unlocks are saved in this browser.
+//  card, id 'upload') shows as a reddish "TO BE UNLOCKED" box with its name
+//  (Upload's name shows as ???) but no picture, until a secret opens it. Unlocks are saved in this browser.
 //    KEYGEN secret (secret.js)     -> NEO ('puppet'), Shell
 //    MORPH 7x with no change       -> Sinister ('glitch')
 //    Morph a picture with all 12 shapes on it -> Giant ('neo')
@@ -988,6 +988,7 @@ function selectTarget(t, card) {
 //    morph a drawing with everything in the top half -> Angel
 //    morph the starting text turned upside down -> Dance (Pipis brings the text back)
 //    select most of a morphed picture, make it bigger, morph again -> Close-Up
+//    with every other target unlocked, click the Upload box -> Upload
 // =====================================================================
 const UNLOCK_KEY = 'morphUnlocked';
 // TESTING SWITCH: true = every refresh wipes all unlocks (handy for testing
@@ -1052,13 +1053,21 @@ function showUnlocked(ids, heading) {
 // The last card in the grid is always "Upload your own".
 const addCard = document.createElement('label');
 addCard.className = 'target add';
-addCard.innerHTML = '<b>+</b><span>Upload your own</span><input type="file" accept="image/*"><i class="lockmsg">To be unlocked</i>';
+addCard.innerHTML = '<b>+</b><span>Upload your own</span><input type="file" accept="image/*">' +
+  '<span class="qname">???</span><i class="lockmsg">To be unlocked</i>';   // locked: its name shows as ???
 targetGrid.appendChild(addCard);
+// Upload secret: once every other target is unlocked, just click its box.
+addCard.addEventListener('click', e => {
+  if (!addCard.classList.contains('locked')) return;
+  e.preventDefault();
+  if (TARGETS.every(t => isUnlocked(t.id))) unlockTargets(['upload']);
+});
 
 function addTargetCard(t, custom) {
   const card = document.createElement('button');
   card.className = custom ? 'target custom' : 'target builtin';  // built-in names shown in CAPS
   const name = document.createElement('span');
+  if (!custom) name.className = 'name';  // locked built-in cards still show their name
   name.textContent = t.name;           // textContent: safe for any file name
   card.title = t.name;
   const img = document.createElement('img');
