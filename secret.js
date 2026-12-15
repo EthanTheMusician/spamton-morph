@@ -2,8 +2,8 @@
 //  THE SECRET
 //  1. After the title shows up, stay completely still (no mouse, keys,
 //     scrolling or touching) for IDLE_SECONDS. "KEYGEN" in the message
-//     box turns green.
-//  2. Click it to get a green key (top-right corner). The key only lasts
+//     box starts flashing the colors of Spamton's face (pink, green, white).
+//  2. Click it to get the "key": a floppy disk (top-right corner). It only lasts
 //     for this visit: every visit you have to earn it again.
 //  3. Once the title shows, a very faint shell is hidden around the page.
 //     Click it while holding the key to unlock two secret targets:
@@ -15,34 +15,17 @@
   const $ = id => document.getElementById(id);
   if (isUnlocked('shell')) { $('keygen').remove(); return; }   // already found: nothing left to do
 
-  // ---------- A little pixel key (drawn here, then colored green) ----------
-  const KEY_ART = [
-    '.####...........',
-    '#....#..........',
-    '#....##########.',
-    '#....#######.###',
-    '.####......#..#.',
-  ];
-  function keyImageURL() {
-    const c = document.createElement('canvas');
-    c.width = 16; c.height = 8;
-    const x = c.getContext('2d');
-    x.fillStyle = '#3dff4e';
-    KEY_ART.forEach((row, y) => [...row].forEach((ch, i) => { if (ch === '#') x.fillRect(i, y + 1, 1, 1); }));
-    return c.toDataURL();
-  }
-
   let hasKey = false, shellClicked = false;
   // (Older versions saved the key. It isn't saved anymore, so clear that out.)
   try { localStorage.removeItem(KEY_SAVE); } catch (e) {}
   function showKey() {
     if (document.querySelector('.key-icon')) return;
     const img = document.createElement('img');
-    img.className = 'key-icon'; img.alt = 'Key'; img.src = keyImageURL();
+    img.className = 'key-icon'; img.alt = 'Disk'; img.src = 'assets/disk.png?v=1';   // the floppy disk
     document.body.appendChild(img);
   }
 
-  // ---------- 1 + 2: stay still, KEYGEN turns green, click it ----------
+  // ---------- 1 + 2: stay still, KEYGEN starts flashing, click it ----------
   const keygen = $('keygen');
   let lastActivity = performance.now();
   ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll']
@@ -58,7 +41,7 @@
     if (revealed && !shell.classList.contains('on')) { shell.classList.add('on'); placeShell(); }
     if (!revealed || hasKey || keygen.classList.contains('ready')) return;
     if (performance.now() - lastActivity >= IDLE_SECONDS * 1000) {
-      keygen.classList.add('ready');   // stays green, so moving to click it is fine
+      keygen.classList.add('ready');   // keeps flashing, so moving to click it is fine
       keygen.disabled = false;
     }
   }, 250);
