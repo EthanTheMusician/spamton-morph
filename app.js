@@ -1023,40 +1023,21 @@ function unlockTargets(ids) {
   try { localStorage.setItem(UNLOCK_KEY, JSON.stringify([...unlocked])); } catch (err) {}
   showUnlocked(ids, ids.length === 1 ? 'NEW TARGET UNLOCKED' : 'NEW TARGETS UNLOCKED');
   setTimeout(refreshLocks, 1200);
-  // That was the very last one: after the unlock screen, show the secret code.
-  if (allUnlocked()) {
-    clearTimeout(showUnlocked.timer);
-    showUnlocked.timer = setTimeout(showFinalCode, 3200 + ids.length * 500);
-  }
 }
 
 // ---------- THE FINALE ----------
-// Once every target (Upload too) is unlocked, the player gets a 4-digit code.
-// Typing it into the box at the bottom of the page opens the birthday video.
+// Once every target (Upload too) is unlocked, a code box quietly appears at the
+// very bottom of the page. Nothing tells the player the code. The right code
+// opens the birthday video.
 const FINAL_CODE = '1228';
 const FINAL_URL = 'https://youtu.be/S2K3_O8vgDo';
 const allUnlocked = () => TARGETS.every(t => isUnlocked(t.id)) && isUnlocked('upload');
-function showFinalCode() {
-  const black = document.getElementById('blackout');
-  black.innerHTML = '<div class="unlock-msg final-msg"><b>ALL TARGETS UNLOCKED</b>' +
-    '<span>YOUR CODE:</span><strong class="final-code">' + FINAL_CODE + '</strong>' +
-    '<span>Type it into the box at the bottom of the page.</span>' +
-    '<i>(click anywhere to continue)</i></div>';
-  black.classList.add('on');
-  // stays up until clicked, so the code can't be missed
-  black.onclick = () => { black.onclick = null; black.classList.remove('on'); };
-}
 function refreshFinale() {
   document.getElementById('finale').hidden = !(hasRevealed && allUnlocked());
 }
 document.getElementById('finaleBtn').onclick = () => {
-  const box = document.getElementById('finaleCode'), msg = document.getElementById('finaleMsg');
-  if (box.value.trim() === FINAL_CODE) {
-    msg.textContent = 'Correct!';
-    window.open(FINAL_URL, '_blank', 'noopener');
-  } else {
-    msg.textContent = 'That is not the code.';
-  }
+  // a wrong code does nothing at all
+  if (document.getElementById('finaleCode').value.trim() === FINAL_CODE) window.open(FINAL_URL, '_blank', 'noopener');
 };
 document.getElementById('finaleCode').addEventListener('keydown', e => {
   if (e.key === 'Enter') document.getElementById('finaleBtn').click();
