@@ -1014,6 +1014,7 @@ function refreshLocks() {
   lockCard(addCard, 'upload');
   // Your own uploaded targets only show once Upload is unlocked.
   targetGrid.querySelectorAll('.target.custom').forEach(c => { c.hidden = !isUnlocked('upload'); });
+  refreshFinale();   // the code box at the bottom
 }
 function unlockTargets(ids) {
   ids = ids.filter(id => !isUnlocked(id));   // already have it (even from a loaded code): nothing happens
@@ -1022,7 +1023,44 @@ function unlockTargets(ids) {
   try { localStorage.setItem(UNLOCK_KEY, JSON.stringify([...unlocked])); } catch (err) {}
   showUnlocked(ids, ids.length === 1 ? 'NEW TARGET UNLOCKED' : 'NEW TARGETS UNLOCKED');
   setTimeout(refreshLocks, 1200);
+  // That was the very last one: after the unlock screen, show the secret code.
+  if (allUnlocked()) {
+    clearTimeout(showUnlocked.timer);
+    showUnlocked.timer = setTimeout(showFinalCode, 3200 + ids.length * 500);
+  }
 }
+
+// ---------- THE FINALE ----------
+// Once every target (Upload too) is unlocked, the player gets a 4-digit code.
+// Typing it into the box at the bottom of the page opens the birthday video.
+const FINAL_CODE = '1228';
+const FINAL_URL = 'https://youtu.be/S2K3_O8vgDo';
+const allUnlocked = () => TARGETS.every(t => isUnlocked(t.id)) && isUnlocked('upload');
+function showFinalCode() {
+  const black = document.getElementById('blackout');
+  black.innerHTML = '<div class="unlock-msg final-msg"><b>ALL TARGETS UNLOCKED</b>' +
+    '<span>YOUR CODE:</span><strong class="final-code">' + FINAL_CODE + '</strong>' +
+    '<span>Type it into the box at the bottom of the page.</span>' +
+    '<i>(click anywhere to continue)</i></div>';
+  black.classList.add('on');
+  // stays up until clicked, so the code can't be missed
+  black.onclick = () => { black.onclick = null; black.classList.remove('on'); };
+}
+function refreshFinale() {
+  document.getElementById('finale').hidden = !(hasRevealed && allUnlocked());
+}
+document.getElementById('finaleBtn').onclick = () => {
+  const box = document.getElementById('finaleCode'), msg = document.getElementById('finaleMsg');
+  if (box.value.trim() === FINAL_CODE) {
+    msg.textContent = 'Correct!';
+    window.open(FINAL_URL, '_blank', 'noopener');
+  } else {
+    msg.textContent = 'That is not the code.';
+  }
+};
+document.getElementById('finaleCode').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('finaleBtn').click();
+});
 // Fade to black and show each unlocked picture in a box with its name under it.
 function showUnlocked(ids, heading) {
   const black = document.getElementById('blackout');
@@ -1524,6 +1562,7 @@ function reveal() {
   document.getElementById('reveal').classList.add('show');
   drawerTab.hidden = false;   // the target picker appears now too
   document.getElementById('pipis').classList.add('on');   // and Pipis
+  refreshFinale();   // and the code box, if everything is already unlocked
   window.scrollTo({ top: 0, behavior: 'smooth' });
 
   // Type the message out one letter at a time, like an in-game text box.
