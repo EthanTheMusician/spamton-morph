@@ -993,7 +993,7 @@ function selectTarget(t, card) {
 const UNLOCK_KEY = 'morphUnlocked';
 // TESTING SWITCH: true = every refresh wipes all unlocks (handy for testing
 // secrets and progress codes). Set it to false to keep progress between visits.
-const WIPE_ON_REFRESH = true;
+const WIPE_ON_REFRESH = false;
 if (WIPE_ON_REFRESH) { try { localStorage.removeItem(UNLOCK_KEY); } catch (err) {} }
 let unlocked = new Set();
 try {
